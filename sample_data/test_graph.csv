@@ -1,0 +1,7 @@
+Node1,Node2,Weight,Label
+A,B,1.0,Connection AB
+B,C,2.0,Connection BC
+C,A,1.5,Connection CA
+A,D,0.8,Connection AD
+D,E,1.2,Connection DE
+E,A,0.9,Connection EA

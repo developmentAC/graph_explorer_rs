@@ -1,0 +1,9 @@
+person,department,skill,project
+Alice,Engineering,JavaScript,WebApp
+Bob,Engineering,Python,API
+Charlie,Marketing,Design,Campaign
+Diana,Engineering,Database,Storage
+Alice,Engineering,React,WebApp
+Bob,Engineering,Docker,API
+Charlie,Marketing,Photoshop,Campaign
+Diana,Engineering,SQL,Storage

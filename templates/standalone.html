@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Graph Visualization</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body { 
+            margin: 0; 
+            padding: 20px; 
+            font-family: Arial, sans-serif; 
+            background: #f5f7fa; 
+        }
+        .header { 
+            text-align: center; 
+            margin-bottom: 20px; 
+        }
+        .controls { 
+            text-align: center; 
+            margin-bottom: 20px; 
+        }
+        .controls button { 
+            background: #667eea; 
+            color: white; 
+            border: none; 
+            padding: 8px 16px; 
+            margin: 4px; 
+            border-radius: 4px; 
+            cursor: pointer; 
+        }
+        .controls button:hover { 
+            opacity: 0.9; 
+        }
+        #container { 
+            width: 100%; 
+            height: 600px; 
+            border: 1px solid #ddd; 
+            background: white; 
+            border-radius: 8px; 
+        }
+        #graph { 
+            width: 100%; 
+            height: 100%; 
+            cursor: grab; 
+        }
+        #graph:active { 
+            cursor: grabbing; 
+        }
+        .node { 
+            stroke: white; 
+            stroke-width: 2px; 
+            cursor: pointer; 
+        }
+        .node:hover { 
+            stroke-width: 3px; 
+        }
+        .link { 
+            stroke: #aaa; 
+            stroke-width: 1.5px; 
+        }
+        .node-label { 
+            font-size: 12px; 
+            fill: #333; 
+            text-anchor: middle; 
+            dominant-baseline: middle;
+            pointer-events: none; 
+            user-select: none; 
+            font-weight: 500;
+        }
+        .edge-label { 
+            font-size: 10px; 
+            fill: #666; 
+            text-anchor: middle; 
+            dominant-baseline: middle;
+            pointer-events: none; 
+            user-select: none; 
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚀 Interactive Graph Visualization</h1>
+        <p>Exported from Graph Explorer</p>
+    </div>
+    <div class="controls">
+        <button onclick="graphViz.zoomIn()">🔍+ Zoom In</button>
+        <button onclick="graphViz.zoomOut()">🔍- Zoom Out</button>
+        <button onclick="graphViz.resetZoom()">🎯 Reset</button>
+        <button onclick="graphViz.toggleNodeLabels()">🏷️ Toggle Node Labels</button>
+        <button onclick="graphViz.toggleEdgeLabels()">🔗 Toggle Edge Labels</button>
+        <button onclick="graphViz.reRender()" style="background-color: #e74c3c; color: white;">🔄 Re-Render Graph</button>
+    </div>
+    <div id="container">
+        <svg id="graph"></svg>
+    </div>
+    <script>
+        class GraphVisualization {
+            constructor() {
+                this.width = 800;
+                this.height = 600;
+                this.nodes = [];
+                this.links = [];
+                this.showNodeLabels = true;
+                this.showEdgeLabels = false;
+                
+                this.init();
+            }
+            
+            init() {
+                const container = document.getElementById('container');
+                this.width = container.clientWidth;
+                this.height = container.clientHeight;
+                
+                this.svg = d3.select('#graph')
+                    .attr('width', this.width)
+                    .attr('height', this.height);
+
+                // Create zoom behavior
+                this.zoom = d3.zoom()
+                    .scaleExtent([0.1, 5])
+                    .on('zoom', (event) => {
+                        d3.select('#graphGroup').attr('transform', event.transform);
+                    });
+
+                this.svg.call(this.zoom);
+
+                // Create main group for graph elements
+                this.svg.append('g').attr('id', 'graphGroup');
+
+                // Initialize simulation
+                this.simulation = d3.forceSimulation()
+                    .force('link', d3.forceLink().id(d => d.id).distance(80).strength(1))
+                    .force('charge', d3.forceManyBody().strength(-400))
+                    .force('center', d3.forceCenter(this.width / 2, this.height / 2))
+                    .force('collision', d3.forceCollide().radius(20))
+                    .force('x', d3.forceX().strength(0.1))
+                    .force('y', d3.forceY().strength(0.1));
+                    
+                console.log('Graph visualization initialized');
+            }
+            
+            updateGraph(graphData) {
+                console.log('Updating graph with data:', graphData);
+                
+                // Process nodes first to ensure we have all node objects
+                this.nodes = (graphData.nodes || graphData.vertices || []).map(d => ({...d}));
+                
+                // Create a lookup map for node objects by ID for proper linking
+                const nodeMap = new Map(this.nodes.map(d => [d.id, d]));
+                
+                // Process links and CONVERT string IDs to actual node object references
+                const linkData = graphData.links || graphData.edges || [];
+                this.links = linkData.map(d => ({
+                    ...d,
+                    // D3.js force simulation needs object references, not string IDs
+                    source: nodeMap.get(d.source || d.from) || d.source || d.from,
+                    target: nodeMap.get(d.target || d.to) || d.target || d.to
+                }));
+
+                console.log('Processed nodes:', this.nodes.length, this.nodes);
+                console.log('Processed links with object references:', this.links.length, this.links);
+                
+                // Create node lookup map for faster access
+                const nodeMap2 = new Map(this.nodes.map(d => [d.id, d]));
+                
+                // Ensure all nodes have IDs and all links reference valid node IDs
+                const nodeIds = new Set(this.nodes.map(d => d.id));
+                this.links = this.links.filter(d => {
+                    const sourceId = typeof d.source === 'object' ? d.source.id : d.source;
+                    const targetId = typeof d.target === 'object' ? d.target.id : d.target;
+                    const isValid = nodeIds.has(sourceId) && nodeIds.has(targetId);
+                    if (!isValid) {
+                        console.warn('Link references non-existent nodes:', d);
+                    }
+                    return isValid;
+                });
+                
+                console.log('Valid links after filtering:', this.links.length);
+                console.log('Sample processed link:', this.links[0]);
+
+                this.render();
+            }
+            
+            render() {
+                const group = d3.select('#graphGroup');
+                
+                // Clear existing elements
+                group.selectAll('*').remove();
+                
+                // Stop the simulation first
+                this.simulation.stop();
+
+                // Create links first (so they appear behind nodes)
+                const link = group.append('g')
+                    .attr('class', 'links')
+                    .selectAll('line')
+                    .data(this.links)
+                    .enter().append('line')
+                    .attr('class', 'link')
+                    .style('stroke', d => d.color || '#aaa')
+                    .style('stroke-width', d => Math.sqrt(d.weight || 1) * 2);
+
+                // Create edge labels
+                const edgeLabels = group.append('g')
+                    .attr('class', 'edge-labels')
+                    .selectAll('text')
+                    .data(this.links)
+                    .enter().append('text')
+                    .attr('class', 'edge-label')
+                    .text(d => d.label || d.name || '')
+                    .style('display', this.showEdgeLabels ? 'block' : 'none');
+
+                // Create nodes
+                const node = group.append('g')
+                    .attr('class', 'nodes')
+                    .selectAll('circle')
+                    .data(this.nodes)
+                    .enter().append('circle')
+                    .attr('class', 'node')
+                    .attr('r', d => d.size || d.radius || 8)
+                    .style('fill', d => d.color || '#69b3a2')
+                    .call(d3.drag()
+                        .on('start', (event, d) => this.dragstarted(event, d))
+                        .on('drag', (event, d) => this.dragged(event, d))
+                        .on('end', (event, d) => this.dragended(event, d)));
+
+                // Create node labels
+                const nodeLabels = group.append('g')
+                    .attr('class', 'node-labels')
+                    .selectAll('text')
+                    .data(this.nodes)
+                    .enter().append('text')
+                    .attr('class', 'node-label')
+                    .text(d => d.label || d.name || d.id)
+                    .style('display', this.showNodeLabels ? 'block' : 'none');
+
+                // Update simulation - bind nodes first, then links
+                this.simulation.nodes(this.nodes);
+                this.simulation.force('link').links(this.links);
+                
+                // Store references to visual elements for the tick handler
+                this.linkElements = link;
+                this.edgeLabelElements = edgeLabels;
+                this.nodeElements = node;
+                this.nodeLabelElements = nodeLabels;
+                
+                // Set up tick handler with stored references
+                this.simulation.on('tick', () => {
+                    // Update links using the stored elements - this ensures proper data binding
+                    this.linkElements
+                        .attr('x1', d => d.source.x || 0)
+                        .attr('y1', d => d.source.y || 0)
+                        .attr('x2', d => d.target.x || 0)
+                        .attr('y2', d => d.target.y || 0);
+
+                    this.edgeLabelElements
+                        .attr('x', d => ((d.source.x || 0) + (d.target.x || 0)) / 2)
+                        .attr('y', d => ((d.source.y || 0) + (d.target.y || 0)) / 2);
+
+                    this.nodeElements
+                        .attr('cx', d => d.x || 0)
+                        .attr('cy', d => d.y || 0);
+
+                    this.nodeLabelElements
+                        .attr('x', d => d.x || 0)
+                        .attr('y', d => (d.y || 0) + 4);
+                });
+                
+                console.log('Force link updated with links:', this.links.length);
+                console.log('Sample link after force update:', this.links[0]);
+                
+                // Check if links are properly bound to node objects
+                setTimeout(() => {
+                    console.log('After simulation starts - checking link bindings:');
+                    this.links.forEach((link, i) => {
+                        if (i < 3) { // Log first 3 links
+                            console.log(`Link ${i}:`, {
+                                source: typeof link.source,
+                                target: typeof link.target,
+                                sourceId: link.source?.id || 'no id',
+                                targetId: link.target?.id || 'no id',
+                                sourceX: link.source?.x,
+                                sourceY: link.source?.y,
+                                targetX: link.target?.x,
+                                targetY: link.target?.y
+                            });
+                        }
+                    });
+                    
+                    // Test if tick handler is working
+                    console.log('Testing tick handler - sample positions:');
+                    console.log('First node position:', {
+                        x: this.nodes[0]?.x,
+                        y: this.nodes[0]?.y
+                    });
+                    if (this.links[0]) {
+                        console.log('First link positions:', {
+                            sourceX: this.links[0].source?.x,
+                            sourceY: this.links[0].source?.y,
+                            targetX: this.links[0].target?.x,
+                            targetY: this.links[0].target?.y
+                        });
+                    }
+                }, 500);
+                
+                // Restart the simulation with new data
+                this.simulation.alpha(1).restart();
+                
+                console.log('Simulation restarted with alpha 1');
+            }
+            
+            dragstarted(event, d) {
+                if (!event.active) this.simulation.alphaTarget(0.3).restart();
+                d.fx = d.x;
+                d.fy = d.y;
+            }
+
+            dragged(event, d) {
+                d.fx = event.x;
+                d.fy = event.y;
+            }
+
+            dragended(event, d) {
+                if (!event.active) this.simulation.alphaTarget(0);
+                d.fx = null;
+                d.fy = null;
+            }
+            
+            zoomIn() {
+                this.svg.transition().call(this.zoom.scaleBy, 1.5);
+            }
+            
+            zoomOut() {
+                this.svg.transition().call(this.zoom.scaleBy, 0.67);
+            }
+            
+            resetZoom() {
+                this.svg.transition().call(this.zoom.transform, d3.zoomIdentity);
+            }
+            
+            toggleNodeLabels() {
+                this.showNodeLabels = !this.showNodeLabels;
+                d3.selectAll('.node-label')
+                    .style('display', this.showNodeLabels ? 'block' : 'none');
+            }
+            
+            toggleEdgeLabels() {
+                this.showEdgeLabels = !this.showEdgeLabels;
+                d3.selectAll('.edge-label')
+                    .style('display', this.showEdgeLabels ? 'block' : 'none');
+            }
+            
+            reRender() {
+                console.log('Re-rendering graph...');
+                
+                // Stop current simulation
+                this.simulation.stop();
+                
+                // Re-render the visualization
+                this.render();
+                
+                console.log('Graph re-rendered successfully');
+                
+                // Show user feedback
+                const button = event.target;
+                const originalText = button.textContent;
+                button.textContent = '✅ Re-Rendered!';
+                button.style.backgroundColor = '#27ae60';
+                
+                setTimeout(() => {
+                    button.textContent = originalText;
+                    button.style.backgroundColor = '#e74c3c';
+                }, 2000);
+            }
+        }
+
+        // Initialize visualization
+        let graphViz;
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                graphViz = new GraphVisualization();
+                
+                // Load the embedded graph data
+                const graphData = {{GRAPH_DATA}};
+                console.log('Loading graph data:', graphData);
+                
+                if (graphData && (graphData.nodes || graphData.vertices)) {
+                    graphViz.updateGraph(graphData);
+                } else {
+                    console.error('No valid graph data found');
+                    document.body.innerHTML += '<div style="text-align:center;color:red;margin-top:50px;"><h2>Error: No graph data found</h2></div>';
+                }
+            } catch (error) {
+                console.error('Failed to initialize graph:', error);
+                document.body.innerHTML += '<div style="text-align:center;color:red;margin-top:50px;"><h2>Error initializing graph: ' + error.message + '</h2></div>';
+            }
+        });
+    </script>
+</body>
+</html>

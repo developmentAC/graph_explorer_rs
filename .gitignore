@@ -1,0 +1,22 @@
+# MacOS #
+#########
+.DS_Store
+*~
+
+# Rust project #
+################
+target/
+exports/
+static/
+
+
+# bash #
+########
+.bash_history
+
+# Vim #
+#######
+*.swp
+*.swo
+*.project.vim
+

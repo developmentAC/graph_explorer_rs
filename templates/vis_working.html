@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Graph Visualization</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body { 
+            margin: 0; 
+            padding: 20px; 
+            font-family: Arial, sans-serif; 
+            background: #f5f7fa; 
+        }
+        .header { 
+            text-align: center; 
+            margin-bottom: 20px; 
+        }
+        .controls { 
+            text-align: center; 
+            margin-bottom: 20px; 
+        }
+        .controls button { 
+            background: #667eea; 
+            color: white; 
+            border: none; 
+            padding: 8px 16px; 
+            margin: 4px; 
+            border-radius: 4px; 
+            cursor: pointer; 
+        }
+        .controls button:hover { 
+            opacity: 0.9; 
+        }
+        #container { 
+            width: 100%; 
+            height: 600px; 
+            border: 1px solid #ddd; 
+            background: white; 
+            border-radius: 8px; 
+        }
+        #graph { 
+            width: 100%; 
+            height: 100%; 
+            cursor: grab; 
+        }
+        #graph:active { 
+            cursor: grabbing; 
+        }
+        .node { 
+            stroke: white; 
+            stroke-width: 2px; 
+            cursor: pointer; 
+        }
+        .node:hover { 
+            stroke-width: 3px; 
+        }
+        .link { 
+            stroke: #aaa; 
+            stroke-width: 1.5px; 
+        }
+        .node-label { 
+            font-size: 12px; 
+            fill: #333; 
+            text-anchor: middle; 
+            dominant-baseline: middle;
+            pointer-events: none; 
+            user-select: none; 
+            font-weight: 500;
+        }
+        .edge-label { 
+            font-size: 10px; 
+            fill: #666; 
+            text-anchor: middle; 
+            dominant-baseline: middle;
+            pointer-events: none; 
+            user-select: none; 
+        }
+        
+        /* Physics Control Panel Styles */
+        .physics-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 280px;
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+            transition: transform 0.3s ease;
+        }
+        
+        .physics-panel.collapsed {
+            transform: translateX(calc(100% - 120px));
+        }
+        
+        .physics-panel.collapsed .control-group,
+        .physics-panel.collapsed .physics-toggle,
+        .physics-panel.collapsed .preset-buttons {
+            display: none;
+        }
+        
+        .physics-panel h3 {
+            margin: 0 0 15px 0;
+            color: #333;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        
+        .toggle-panel {
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        
+        .control-group {
+            margin-bottom: 12px;
+        }
+        
+        .control-group label {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 12px;
+            font-weight: 500;
+            color: #555;
+        }
+        
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .slider-container input[type="range"] {
+            flex: 1;
+            height: 6px;
+            border-radius: 3px;
+            background: #e0e6ed;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        .slider-container input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+            border: 2px solid white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .slider-value {
+            min-width: 40px;
+            text-align: center;
+            font-size: 11px;
+            color: #666;
+            font-weight: 500;
+        }
+        
+        .physics-toggle {
+            width: 100%;
+            padding: 8px;
+            background: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+            margin-bottom: 10px;
+        }
+        
+        .physics-toggle.enabled {
+            background: #27ae60;
+        }
+        
+        .physics-toggle.disabled {
+            background: #e74c3c;
+        }
+        
+        .preset-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 5px;
+            margin-top: 10px;
+        }
+        
+        .preset-btn {
+            padding: 6px;
+            background: #f8f9fc;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+            text-align: center;
+        }
+        
+        .preset-btn:hover {
+            background: #edf2f7;
+        }
+        
+        /* Disabled physics controls styling */
+        .physics-panel.physics-disabled .control-group {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+        
+        .physics-panel.physics-disabled .preset-buttons {
+            opacity: 0.5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚀 Interactive Graph Visualization</h1>
+        <p>Exported from Graph Explorer</p>
+    </div>
+    <div class="controls">
+        <button onclick="graphViz.zoomIn()">🔍+ Zoom In</button>
+        <button onclick="graphViz.zoomOut()">🔍- Zoom Out</button>
+        <button onclick="graphViz.resetZoom()">🎯 Reset</button>
+        <button onclick="graphViz.toggleNodeLabels()">🏷️ Toggle Node Labels</button>
+        <button onclick="graphViz.toggleEdgeLabels()">🔗 Toggle Edge Labels</button>
+        <button onclick="graphViz.togglePhysics()" id="mainPhysicsToggle" style="background-color: #27ae60;">⚡ Physics ON</button>
+        <button onclick="showPhysicsPanel()" id="showPhysicsBtn" style="background-color: #667eea;">⚙️ Show Physics Panel</button>
+        <button onclick="graphViz.reRender()" style="background-color: #e74c3c; color: white;">🔄 Re-Render Graph</button>
+        <button onclick="graphViz.fitToScreen()">📐 Fit to Screen</button>
+        <button onclick="graphViz.centerGraph()">🎯 Center Graph</button>
+    </div>
+    
+    <!-- Physics Control Panel -->
+    <div class="physics-panel" id="physicsPanel">
+        <h3>
+            ⚙️ Physics Controls
+            <button class="toggle-panel" onclick="togglePhysicsPanel()">Hide</button>
+        </h3>
+        
+        <button class="physics-toggle enabled" id="physicsToggle" onclick="graphViz.togglePhysics()">
+            ✅ Physics Enabled
+        </button>
+        
+        <div class="control-group">
+            <label>Gravity Strength:</label>
+            <div class="slider-container">
+                <input type="range" id="gravitySlider" min="-1000" max="-50" value="-300" 
+                       oninput="graphViz.updateGravity(this.value)">
+                <span class="slider-value" id="gravityValue">-300</span>
+            </div>
+        </div>
+        
+        <div class="control-group">
+            <label>Link Distance:</label>
+            <div class="slider-container">
+                <input type="range" id="linkDistanceSlider" min="20" max="200" value="80" 
+                       oninput="graphViz.updateLinkDistance(this.value)">
+                <span class="slider-value" id="linkDistanceValue">80</span>
+            </div>
+        </div>
+        
+        <div class="control-group">
+            <label>Link Strength:</label>
+            <div class="slider-container">
+                <input type="range" id="linkStrengthSlider" min="0.1" max="2.0" step="0.1" value="0.8" 
+                       oninput="graphViz.updateLinkStrength(this.value)">
+                <span class="slider-value" id="linkStrengthValue">0.8</span>
+            </div>
+        </div>
+        
+        <div class="control-group">
+            <label>Node Size:</label>
+            <div class="slider-container">
+                <input type="range" id="nodeSizeSlider" min="3" max="30" value="8" 
+                       oninput="graphViz.updateNodeSize(this.value)">
+                <span class="slider-value" id="nodeSizeValue">8</span>
+            </div>
+        </div>
+        
+        <div class="control-group">
+            <label>Collision Radius:</label>
+            <div class="slider-container">
+                <input type="range" id="collisionSlider" min="0" max="50" value="13" 
+                       oninput="graphViz.updateCollision(this.value)">
+                <span class="slider-value" id="collisionValue">13</span>
+            </div>
+        </div>
+        
+        <div class="control-group">
+            <label>Center Force:</label>
+            <div class="slider-container">
+                <input type="range" id="centerForceSlider" min="0" max="1" step="0.05" value="0.1" 
+                       oninput="graphViz.updateCenterForce(this.value)">
+                <span class="slider-value" id="centerForceValue">0.1</span>
+            </div>
+        </div>
+        
+        <div class="preset-buttons">
+            <button class="preset-btn" onclick="graphViz.applyPreset('tight')">Tight</button>
+            <button class="preset-btn" onclick="graphViz.applyPreset('loose')">Loose</button>
+            <button class="preset-btn" onclick="graphViz.applyPreset('circular')">Circular</button>
+            <button class="preset-btn" onclick="graphViz.applyPreset('linear')">Linear</button>
+        </div>
+    </div>
+    <div id="container">
+        <svg id="graph"></svg>
+    </div>
+    <script>
+        class GraphVisualization {
+            constructor() {
+                this.width = 800;
+                this.height = 600;
+                this.nodes = [];
+                this.links = [];
+                this.showNodeLabels = true;
+                this.showEdgeLabels = false;
+                this.physicsEnabled = true;
+                
+                this.init();
+            }
+            
+            init() {
+                const container = document.getElementById('container');
+                this.width = container.clientWidth;
+                this.height = container.clientHeight;
+                
+                this.svg = d3.select('#graph')
+                    .attr('width', this.width)
+                    .attr('height', this.height);
+
+                // Create zoom behavior
+                this.zoom = d3.zoom()
+                    .scaleExtent([0.1, 5])
+                    .on('zoom', (event) => {
+                        d3.select('#graphGroup').attr('transform', event.transform);
+                    });
+
+                this.svg.call(this.zoom);
+
+                // Create main group for graph elements
+                this.svg.append('g').attr('id', 'graphGroup');
+
+                // Initialize simulation
+                this.simulation = d3.forceSimulation()
+                    .force('link', d3.forceLink().id(d => d.id).distance(80).strength(0.8))
+                    .force('charge', d3.forceManyBody().strength(-300))
+                    .force('center', d3.forceCenter(this.width / 2, this.height / 2))
+                    .force('collision', d3.forceCollide().radius(d => (d.size || 8) + 5))
+                    .force('x', d3.forceX().strength(0.05))
+                    .force('y', d3.forceY().strength(0.05));
+                    
+                console.log('Graph visualization initialized');
+            }
+            
+            updateGraph(graphData) {
+                console.log('Updating graph with data:', graphData);
+                
+                // Process nodes first - create clean node objects without simulation properties
+                this.nodes = (graphData.nodes || graphData.vertices || []).map(d => ({
+                    id: d.id,
+                    label: d.label || d.name || d.id,
+                    size: d.size || d.radius || 8,
+                    color: d.color || '#69b3a2',
+                    attributes: d.attributes || {}
+                }));
+                
+                // Create a lookup map for our clean node objects
+                const nodeMap = new Map(this.nodes.map(d => [d.id, d]));
+                
+                // Process links - ensure they reference our clean node objects by ID
+                const linkData = graphData.links || graphData.edges || [];
+                this.links = linkData.map(d => {
+                    // Extract source and target IDs, handling both string IDs and object references
+                    const sourceId = typeof d.source === 'object' ? d.source.id : d.source;
+                    const targetId = typeof d.target === 'object' ? d.target.id : d.target;
+                    
+                    return {
+                        id: d.id,
+                        label: d.label || d.name || '',
+                        weight: d.weight || 1,
+                        color: d.color || '#aaa',
+                        source: sourceId,  // Keep as ID string for D3 to resolve
+                        target: targetId   // Keep as ID string for D3 to resolve
+                    };
+                });
+
+                console.log('Processed nodes:', this.nodes.length);
+                console.log('Processed links:', this.links.length);
+                
+                // Validate that all links reference existing nodes
+                const nodeIds = new Set(this.nodes.map(d => d.id));
+                this.links = this.links.filter(d => {
+                    const isValid = nodeIds.has(d.source) && nodeIds.has(d.target);
+                    if (!isValid) {
+                        console.warn('Link references non-existent nodes:', d);
+                    }
+                    return isValid;
+                });
+                
+                console.log('Valid links after filtering:', this.links.length);
+
+                this.render();
+            }
+            
+            render() {
+                const group = d3.select('#graphGroup');
+                
+                // Clear existing elements
+                group.selectAll('*').remove();
+                
+                // Stop the simulation first
+                this.simulation.stop();
+
+                // Create links first (so they appear behind nodes)
+                const link = group.append('g')
+                    .attr('class', 'links')
+                    .selectAll('line')
+                    .data(this.links)
+                    .enter().append('line')
+                    .attr('class', 'link')
+                    .style('stroke', d => d.color || '#aaa')
+                    .style('stroke-width', d => Math.sqrt(d.weight || 1) * 2);
+
+                // Create edge labels
+                const edgeLabels = group.append('g')
+                    .attr('class', 'edge-labels')
+                    .selectAll('text')
+                    .data(this.links)
+                    .enter().append('text')
+                    .attr('class', 'edge-label')
+                    .text(d => d.label || d.name || '')
+                    .style('display', this.showEdgeLabels ? 'block' : 'none');
+
+                // Create nodes
+                const node = group.append('g')
+                    .attr('class', 'nodes')
+                    .selectAll('circle')
+                    .data(this.nodes)
+                    .enter().append('circle')
+                    .attr('class', 'node')
+                    .attr('r', d => d.size || d.radius || 8)
+                    .style('fill', d => d.color || '#69b3a2')
+                    .call(d3.drag()
+                        .on('start', (event, d) => this.dragstarted(event, d))
+                        .on('drag', (event, d) => this.dragged(event, d))
+                        .on('end', (event, d) => this.dragended(event, d)));
+
+                // Create node labels
+                const nodeLabels = group.append('g')
+                    .attr('class', 'node-labels')
+                    .selectAll('text')
+                    .data(this.nodes)
+                    .enter().append('text')
+                    .attr('class', 'node-label')
+                    .text(d => d.label || d.name || d.id)
+                    .style('display', this.showNodeLabels ? 'block' : 'none');
+
+                // Update simulation - bind nodes first, then links
+                this.simulation.nodes(this.nodes);
+                this.simulation.force('link').links(this.links);
+                
+                // Store references to visual elements for the tick handler
+                this.linkElements = link;
+                this.edgeLabelElements = edgeLabels;
+                this.nodeElements = node;
+                this.nodeLabelElements = nodeLabels;
+                
+                // Set up tick handler with stored references
+                this.simulation.on('tick', () => {
+                    // Update links - D3 will have converted string IDs to object references
+                    this.linkElements
+                        .attr('x1', d => d.source.x)
+                        .attr('y1', d => d.source.y)
+                        .attr('x2', d => d.target.x)
+                        .attr('y2', d => d.target.y);
+
+                    this.edgeLabelElements
+                        .attr('x', d => (d.source.x + d.target.x) / 2)
+                        .attr('y', d => (d.source.y + d.target.y) / 2);
+
+                    this.nodeElements
+                        .attr('cx', d => d.x)
+                        .attr('cy', d => d.y);
+
+                    this.nodeLabelElements
+                        .attr('x', d => d.x)
+                        .attr('y', d => d.y + 4);
+                });
+                
+                console.log('Force simulation updated with clean data');
+                
+                // Restart the simulation with new data
+                this.simulation.alpha(1).restart();
+                
+                console.log('Simulation restarted with alpha 1');
+            }
+            
+            dragstarted(event, d) {
+                if (!event.active) this.simulation.alphaTarget(0.3).restart();
+                d.fx = d.x;
+                d.fy = d.y;
+            }
+
+            dragged(event, d) {
+                d.fx = event.x;
+                d.fy = event.y;
+            }
+
+            dragended(event, d) {
+                if (!event.active) this.simulation.alphaTarget(0);
+                d.fx = null;
+                d.fy = null;
+            }
+            
+            zoomIn() {
+                this.svg.transition().call(this.zoom.scaleBy, 1.5);
+            }
+            
+            zoomOut() {
+                this.svg.transition().call(this.zoom.scaleBy, 0.67);
+            }
+            
+            resetZoom() {
+                this.svg.transition().call(this.zoom.transform, d3.zoomIdentity);
+            }
+            
+            toggleNodeLabels() {
+                this.showNodeLabels = !this.showNodeLabels;
+                d3.selectAll('.node-label')
+                    .style('display', this.showNodeLabels ? 'block' : 'none');
+            }
+            
+            toggleEdgeLabels() {
+                this.showEdgeLabels = !this.showEdgeLabels;
+                d3.selectAll('.edge-label')
+                    .style('display', this.showEdgeLabels ? 'block' : 'none');
+            }
+            
+            reRender() {
+                console.log('Re-rendering graph...');
+                
+                // Stop current simulation
+                this.simulation.stop();
+                
+                // Re-render the visualization
+                this.render();
+                
+                console.log('Graph re-rendered successfully');
+                
+                // Show user feedback
+                const button = event.target;
+                const originalText = button.textContent;
+                button.textContent = '✅ Re-Rendered!';
+                button.style.backgroundColor = '#27ae60';
+                
+                setTimeout(() => {
+                    button.textContent = originalText;
+                    button.style.backgroundColor = '#e74c3c';
+                }, 2000);
+            }
+            
+            // Physics control methods
+            togglePhysics() {
+                const toggle = document.getElementById('physicsToggle');
+                const mainToggle = document.getElementById('mainPhysicsToggle');
+                const panel = document.getElementById('physicsPanel');
+                
+                this.physicsEnabled = !this.physicsEnabled;
+                
+                if (this.physicsEnabled) {
+                    // Enable physics - restore all forces
+                    this.simulation
+                        .force('link', d3.forceLink().id(d => d.id).distance(80).strength(0.8))
+                        .force('charge', d3.forceManyBody().strength(-300))
+                        .force('center', d3.forceCenter(this.width / 2, this.height / 2))
+                        .force('collision', d3.forceCollide().radius(d => (d.size || 8) + 5))
+                        .force('x', d3.forceX().strength(0.05))
+                        .force('y', d3.forceY().strength(0.05));
+                    
+                    this.simulation.alpha(0.3).restart();
+                    
+                    // Update button states
+                    toggle.textContent = '✅ Physics Enabled';
+                    toggle.classList.remove('disabled');
+                    toggle.classList.add('enabled');
+                    
+                    // Enable physics panel controls
+                    panel.classList.remove('physics-disabled');
+                    
+                    if (mainToggle) {
+                        mainToggle.textContent = '⚡ Physics ON';
+                        mainToggle.style.backgroundColor = '#27ae60';
+                    }
+                } else {
+                    // Disable physics - remove attraction forces but keep nodes draggable
+                    this.simulation
+                        .force('link', null)
+                        .force('charge', null)
+                        .force('center', null)
+                        .force('collision', null)
+                        .force('x', null)
+                        .force('y', null);
+                    
+                    this.simulation.stop();
+                    
+                    // Update button states
+                    toggle.textContent = '❌ Physics Disabled';
+                    toggle.classList.remove('enabled');
+                    toggle.classList.add('disabled');
+                    
+                    // Disable physics panel controls
+                    panel.classList.add('physics-disabled');
+                    
+                    if (mainToggle) {
+                        mainToggle.textContent = '⚡ Physics OFF';
+                        mainToggle.style.backgroundColor = '#e74c3c';
+                    }
+                }
+            }
+            
+            updateGravity(value) {
+                document.getElementById('gravityValue').textContent = value;
+                if (this.physicsEnabled && this.simulation.force('charge')) {
+                    this.simulation.force('charge').strength(parseFloat(value));
+                    this.simulation.alpha(0.1).restart();
+                }
+            }
+            
+            updateLinkDistance(value) {
+                document.getElementById('linkDistanceValue').textContent = value;
+                if (this.physicsEnabled && this.simulation.force('link')) {
+                    this.simulation.force('link').distance(parseFloat(value));
+                    this.simulation.alpha(0.1).restart();
+                }
+            }
+            
+            updateLinkStrength(value) {
+                document.getElementById('linkStrengthValue').textContent = value;
+                if (this.physicsEnabled && this.simulation.force('link')) {
+                    this.simulation.force('link').strength(parseFloat(value));
+                    this.simulation.alpha(0.1).restart();
+                }
+            }
+            
+            updateNodeSize(value) {
+                document.getElementById('nodeSizeValue').textContent = value;
+                const size = parseFloat(value);
+                
+                // Update node sizes
+                d3.selectAll('.node').attr('r', size);
+                
+                // Update collision force radius only if physics is enabled
+                if (this.physicsEnabled && this.simulation.force('collision')) {
+                    this.simulation.force('collision').radius(size + 5);
+                    this.simulation.alpha(0.1).restart();
+                }
+            }
+            
+            updateCollision(value) {
+                document.getElementById('collisionValue').textContent = value;
+                if (this.physicsEnabled && this.simulation.force('collision')) {
+                    this.simulation.force('collision').radius(parseFloat(value));
+                    this.simulation.alpha(0.1).restart();
+                }
+            }
+            
+            updateCenterForce(value) {
+                document.getElementById('centerForceValue').textContent = value;
+                if (this.physicsEnabled && this.simulation.force('x') && this.simulation.force('y')) {
+                    this.simulation.force('x').strength(parseFloat(value));
+                    this.simulation.force('y').strength(parseFloat(value));
+                    this.simulation.alpha(0.1).restart();
+                }
+            }
+            
+            fitToScreen() {
+                // Calculate bounding box of all nodes
+                const nodes = this.simulation.nodes();
+                if (nodes.length === 0) return;
+                
+                const padding = 50;
+                const minX = d3.min(nodes, d => d.x) - padding;
+                const maxX = d3.max(nodes, d => d.x) + padding;
+                const minY = d3.min(nodes, d => d.y) - padding;
+                const maxY = d3.max(nodes, d => d.y) + padding;
+                
+                const width = maxX - minX;
+                const height = maxY - minY;
+                const centerX = (minX + maxX) / 2;
+                const centerY = (minY + maxY) / 2;
+                
+                const scale = 0.8 * Math.min(this.width / width, this.height / height);
+                const translateX = this.width / 2 - centerX * scale;
+                const translateY = this.height / 2 - centerY * scale;
+                
+                this.svg.transition()
+                    .duration(750)
+                    .call(this.zoom.transform, d3.zoomIdentity
+                        .translate(translateX, translateY)
+                        .scale(scale));
+            }
+            
+            centerGraph() {
+                this.svg.transition()
+                    .duration(750)
+                    .call(this.zoom.transform, d3.zoomIdentity
+                        .translate(this.width / 2, this.height / 2)
+                        .scale(1));
+            }
+            
+            applyPreset(preset) {
+                const presets = {
+                    tight: {
+                        gravity: -800,
+                        linkDistance: 30,
+                        linkStrength: 1.5,
+                        collision: 20,
+                        centerForce: 0.3
+                    },
+                    loose: {
+                        gravity: -100,
+                        linkDistance: 150,
+                        linkStrength: 0.3,
+                        collision: 25,
+                        centerForce: 0.05
+                    },
+                    circular: {
+                        gravity: -200,
+                        linkDistance: 80,
+                        linkStrength: 0.8,
+                        collision: 15,
+                        centerForce: 0.8
+                    },
+                    linear: {
+                        gravity: -300,
+                        linkDistance: 60,
+                        linkStrength: 1.2,
+                        collision: 10,
+                        centerForce: 0.1
+                    }
+                };
+                
+                const config = presets[preset];
+                if (!config) return;
+                
+                // Update sliders
+                document.getElementById('gravitySlider').value = config.gravity;
+                document.getElementById('linkDistanceSlider').value = config.linkDistance;
+                document.getElementById('linkStrengthSlider').value = config.linkStrength;
+                document.getElementById('collisionSlider').value = config.collision;
+                document.getElementById('centerForceSlider').value = config.centerForce;
+                
+                // Apply changes
+                this.updateGravity(config.gravity);
+                this.updateLinkDistance(config.linkDistance);
+                this.updateLinkStrength(config.linkStrength);
+                this.updateCollision(config.collision);
+                this.updateCenterForce(config.centerForce);
+                
+                console.log(`Applied ${preset} preset`);
+            }
+        }
+
+        // Initialize visualization
+        let graphViz;
+        
+        // Global helper function for physics panel toggle
+        function togglePhysicsPanel() {
+            const panel = document.getElementById('physicsPanel');
+            const toggleBtn = panel.querySelector('.toggle-panel');
+            
+            if (panel.classList.contains('collapsed')) {
+                panel.classList.remove('collapsed');
+                toggleBtn.textContent = 'Hide';
+            } else {
+                panel.classList.add('collapsed');
+                toggleBtn.textContent = 'Show';
+            }
+        }
+        
+        function showPhysicsPanel() {
+            const panel = document.getElementById('physicsPanel');
+            const toggleBtn = panel.querySelector('.toggle-panel');
+            const showBtn = document.getElementById('showPhysicsBtn');
+            
+            // Always show the panel
+            panel.classList.remove('collapsed');
+            toggleBtn.textContent = 'Hide';
+            
+            // Optional: Hide the show button when panel is visible
+            if (showBtn) {
+                showBtn.style.display = 'none';
+                // Show it again after a delay
+                setTimeout(() => {
+                    showBtn.style.display = 'inline-block';
+                }, 2000);
+            }
+        }
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                graphViz = new GraphVisualization();
+                
+                // Load the embedded graph data
+                const graphData = {{GRAPH_DATA}};
+                console.log('Loading graph data:', graphData);
+                
+                if (graphData && (graphData.nodes || graphData.vertices)) {
+                    graphViz.updateGraph(graphData);
+                } else {
+                    console.error('No valid graph data found');
+                    document.body.innerHTML += '<div style="text-align:center;color:red;margin-top:50px;"><h2>Error: No graph data found</h2></div>';
+                }
+            } catch (error) {
+                console.error('Failed to initialize graph:', error);
+                document.body.innerHTML += '<div style="text-align:center;color:red;margin-top:50px;"><h2>Error initializing graph: ' + error.message + '</h2></div>';
+            }
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚀 Interactive Graph Visualization</title>
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            padding: 1rem 2rem;
+            text-align: center;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .header h1 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+
+        .header p {
+            opacity: 0.8;
+            font-size: 0.9rem;
+        }
+
+        .controls {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            padding: 1rem 2rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 1rem;
+            justify-content: center;
+            align-items: center;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+        }
+
+        .controls button {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.3);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(5px);
+        }
+
+        .controls button:hover {
+            background: rgba(255,255,255,0.3);
+            border-color: rgba(255,255,255,0.5);
+            transform: translateY(-2px);
+        }
+
+        .controls button.active {
+            background: rgba(46, 204, 113, 0.8);
+            border-color: rgba(46, 204, 113, 1);
+        }
+
+        .re-render-btn {
+            background: rgba(231, 76, 60, 0.8) !important;
+            border-color: rgba(231, 76, 60, 1) !important;
+        }
+
+        .re-render-btn:hover {
+            background: rgba(231, 76, 60, 1) !important;
+            transform: translateY(-2px);
+        }
+
+        #container {
+            flex: 1;
+            position: relative;
+            background: white;
+        }
+
+        #graph {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        .legend {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(10px);
+            padding: 1rem;
+            border-radius: 8px;
+            max-width: 200px;
+            z-index: 1000;
+        }
+
+        .legend h3 {
+            color: white;
+            margin-bottom: 0.5rem;
+            font-size: 0.9rem;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 0.3rem 0;
+            font-size: 0.8rem;
+            color: white;
+        }
+
+        .color-box {
+            width: 16px;
+            height: 16px;
+            margin-right: 8px;
+            border-radius: 3px;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+
+        .status {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(10px);
+            padding: 0.5rem 1rem;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            color: white;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🚀 Interactive Graph Visualization</h1>
+        <p>Exported from Graph Explorer - Powered by Vis.js</p>
+    </div>
+    
+    <div class="controls">
+        <button onclick="graphViz.fitNetwork()">🎯 Fit Network</button>
+        <button onclick="graphViz.togglePhysics()">⚡ Toggle Physics</button>
+        <button onclick="graphViz.resetZoom()">🔍 Reset Zoom</button>
+        <button onclick="graphViz.toggleNodeLabels()">🏷️ Toggle Node Labels</button>
+        <button onclick="graphViz.toggleEdgeLabels()">🔗 Toggle Edge Labels</button>
+        <button onclick="graphViz.reRender()" class="re-render-btn">🔄 Re-Render Graph</button>
+    </div>
+    
+    <div id="container">
+        <div id="graph"></div>
+        
+        <div class="legend">
+            <h3>Legend</h3>
+            <div class="legend-item">
+                <span class="color-box" style="background-color: #3498db;"></span>
+                <span>Nodes</span>
+            </div>
+            <div class="legend-item">
+                <span class="color-box" style="background-color: #e74c3c;"></span>
+                <span>Selected</span>
+            </div>
+            <div class="legend-item">
+                <span class="color-box" style="background-color: #95a5a6;"></span>
+                <span>Edges</span>
+            </div>
+            <div class="legend-item">
+                <span class="color-box" style="background-color: #f39c12;"></span>
+                <span>Highlighted</span>
+            </div>
+        </div>
+        
+        <div class="status" id="status">
+            <span id="loading-message">Loading Vis.js library...</span>
+            <span id="ready-message" style="display:none;">Ready | Nodes: <span id="node-count">0</span> | Edges: <span id="edge-count">0</span></span>
+        </div>
+    </div>
+
+    <div id="fallback-message" style="display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.9); color: white; padding: 2rem; border-radius: 10px; text-align: center; max-width: 500px;">
+        <h2>⚠️ Vis.js Library Loading Issue</h2>
+        <p>The graph visualization library failed to load. This might happen in certain browser environments.</p>
+        <br>
+        <p><strong>Solutions:</strong></p>
+        <ul style="text-align: left; margin: 1rem 0;">
+            <li>Open this file in a regular browser (Chrome, Firefox, Safari, Edge)</li>
+            <li>Check your internet connection for CDN access</li>
+            <li>Try the D3.js export option instead</li>
+        </ul>
+        <br>
+        <p style="font-size: 0.9em; opacity: 0.8;">Graph data is embedded and ready - just needs a compatible browser environment.</p>
+    </div>
+
+    <script>
+        class GraphVisualization {
+            constructor() {
+                this.nodes = null;
+                this.edges = null;
+                this.network = null;
+                this.showNodeLabels = true;
+                this.showEdgeLabels = false;
+                this.physicsEnabled = true;
+                
+                this.init();
+            }
+            
+            init() {
+                console.log('Initializing Vis.js Graph Visualization...');
+                this.container = document.getElementById('graph');
+            }
+            
+            updateGraph(graphData) {
+                console.log('Updating graph with data:', graphData);
+                
+                if (!graphData || (!graphData.nodes && !graphData.vertices)) {
+                    console.error('No valid graph data provided');
+                    document.getElementById('status').innerHTML = '<span style="color: #e74c3c;">Error: No graph data provided</span>';
+                    return;
+                }
+                
+                // Process nodes
+                const nodeData = graphData.nodes || graphData.vertices || [];
+                console.log('Raw node data:', nodeData);
+                
+                const visNodes = nodeData.map((node, index) => ({
+                    id: node.id || node.name || `node_${index}`,
+                    label: this.showNodeLabels ? (node.label || node.name || node.id || `Node ${index}`) : '',
+                    color: {
+                        background: node.color || '#3498db',
+                        border: node.borderColor || '#2980b9',
+                        highlight: {
+                            background: '#e74c3c',
+                            border: '#c0392b'
+                        }
+                    },
+                    size: node.size || node.radius || 20,
+                    x: node.x || (Math.random() - 0.5) * 800,
+                    y: node.y || (Math.random() - 0.5) * 600,
+                    physics: true,
+                    font: {
+                        size: 14,
+                        color: '#333'
+                    }
+                }));
+                
+                console.log('Processed vis nodes:', visNodes);
+                
+                // Process edges
+                const linkData = graphData.links || graphData.edges || [];
+                console.log('Raw edge data:', linkData);
+                
+                const visEdges = linkData.map((edge, index) => ({
+                    id: edge.id || `edge_${index}`,
+                    from: edge.source || edge.from,
+                    to: edge.target || edge.to,
+                    label: this.showEdgeLabels ? (edge.label || edge.name || '') : '',
+                    color: {
+                        color: edge.color || '#95a5a6',
+                        highlight: '#f39c12'
+                    },
+                    width: edge.width || 2,
+                    arrows: {
+                        to: {
+                            enabled: edge.directed || false,
+                            scaleFactor: 1
+                        }
+                    },
+                    font: {
+                        size: 12,
+                        color: '#666'
+                    }
+                }));
+                
+                console.log('Processed vis edges:', visEdges);
+                console.log('Processed nodes:', visNodes.length);
+                console.log('Processed edges:', visEdges.length);
+                
+                // Create DataSets
+                this.nodes = new vis.DataSet(visNodes);
+                this.edges = new vis.DataSet(visEdges);
+                
+                // Update status
+                document.getElementById('node-count').textContent = visNodes.length;
+                document.getElementById('edge-count').textContent = visEdges.length;
+                
+                this.render();
+            }
+            
+            render() {
+                console.log('Rendering graph with Vis.js...');
+                
+                if (!this.nodes || !this.edges) {
+                    console.error('No data to render');
+                    return;
+                }
+                
+                // Create the network
+                const data = {
+                    nodes: this.nodes,
+                    edges: this.edges
+                };
+                
+                const options = {
+                    physics: {
+                        enabled: this.physicsEnabled,
+                        stabilization: {
+                            enabled: true,
+                            iterations: 100,
+                            updateInterval: 25
+                        },
+                        barnesHut: {
+                            gravitationalConstant: -2000,
+                            centralGravity: 0.3,
+                            springLength: 95,
+                            springConstant: 0.04,
+                            damping: 0.09,
+                            avoidOverlap: 0.1
+                        }
+                    },
+                    interaction: {
+                        dragNodes: true,
+                        zoomView: true,
+                        dragView: true,
+                        selectConnectedEdges: true,
+                        hover: true,
+                        hoverConnectedEdges: true,
+                        tooltipDelay: 300
+                    },
+                    nodes: {
+                        shape: 'circle',
+                        borderWidth: 2,
+                        shadow: {
+                            enabled: true,
+                            color: 'rgba(0,0,0,0.2)',
+                            size: 5,
+                            x: 2,
+                            y: 2
+                        }
+                    },
+                    edges: {
+                        smooth: {
+                            enabled: true,
+                            type: 'dynamic',
+                            roundness: 0.2
+                        },
+                        shadow: {
+                            enabled: true,
+                            color: 'rgba(0,0,0,0.1)',
+                            size: 2,
+                            x: 1,
+                            y: 1
+                        }
+                    },
+                    layout: {
+                        improvedLayout: true,
+                        clusterThreshold: 150
+                    }
+                };
+                
+                // Destroy existing network if it exists
+                if (this.network) {
+                    this.network.destroy();
+                }
+                
+                // Create new network
+                this.network = new vis.Network(this.container, data, options);
+                
+                // Add event listeners
+                this.network.on('click', (params) => {
+                    if (params.nodes.length > 0) {
+                        console.log('Node clicked:', params.nodes[0]);
+                    }
+                });
+                
+                this.network.on('doubleClick', (params) => {
+                    if (params.nodes.length > 0) {
+                        this.network.focus(params.nodes[0], {
+                            scale: 1.5,
+                            animation: {
+                                duration: 1000,
+                                easingFunction: 'easeInOutQuad'
+                            }
+                        });
+                    }
+                });
+                
+                this.network.on('stabilizationProgress', (params) => {
+                    const progress = Math.round((params.iterations / params.total) * 100);
+                    document.getElementById('status').innerHTML = 
+                        `Stabilizing: ${progress}% | Nodes: <span id="node-count">${this.nodes.length}</span> | Edges: <span id="edge-count">${this.edges.length}</span>`;
+                });
+                
+                this.network.on('stabilizationIterationsDone', () => {
+                    document.getElementById('status').innerHTML = 
+                        `Ready | Nodes: <span id="node-count">${this.nodes.length}</span> | Edges: <span id="edge-count">${this.edges.length}</span>`;
+                });
+                
+                console.log('Graph rendered successfully with Vis.js');
+            }
+            
+            fitNetwork() {
+                if (this.network) {
+                    this.network.fit({
+                        animation: {
+                            duration: 1000,
+                            easingFunction: 'easeInOutQuad'
+                        }
+                    });
+                }
+            }
+            
+            togglePhysics() {
+                this.physicsEnabled = !this.physicsEnabled;
+                if (this.network) {
+                    this.network.setOptions({
+                        physics: { enabled: this.physicsEnabled }
+                    });
+                }
+                
+                // Update button state
+                const button = event.target;
+                if (this.physicsEnabled) {
+                    button.classList.add('active');
+                    button.textContent = '⚡ Physics ON';
+                } else {
+                    button.classList.remove('active');
+                    button.textContent = '⚡ Physics OFF';
+                }
+            }
+            
+            resetZoom() {
+                if (this.network) {
+                    this.network.moveTo({
+                        position: { x: 0, y: 0 },
+                        scale: 1.0,
+                        animation: {
+                            duration: 1000,
+                            easingFunction: 'easeInOutQuad'
+                        }
+                    });
+                }
+            }
+            
+            toggleNodeLabels() {
+                this.showNodeLabels = !this.showNodeLabels;
+                
+                if (this.nodes) {
+                    const updates = [];
+                    this.nodes.forEach(node => {
+                        const originalNode = this.nodes.get(node.id);
+                        updates.push({
+                            id: node.id,
+                            label: this.showNodeLabels ? 
+                                (originalNode.originalLabel || originalNode.label || originalNode.id) : ''
+                        });
+                    });
+                    this.nodes.update(updates);
+                }
+                
+                // Update button text
+                const button = event.target;
+                button.textContent = this.showNodeLabels ? '🏷️ Labels ON' : '🏷️ Labels OFF';
+            }
+            
+            toggleEdgeLabels() {
+                this.showEdgeLabels = !this.showEdgeLabels;
+                
+                if (this.edges) {
+                    const updates = [];
+                    this.edges.forEach(edge => {
+                        const originalEdge = this.edges.get(edge.id);
+                        updates.push({
+                            id: edge.id,
+                            label: this.showEdgeLabels ? 
+                                (originalEdge.originalLabel || originalEdge.label || '') : ''
+                        });
+                    });
+                    this.edges.update(updates);
+                }
+                
+                // Update button text
+                const button = event.target;
+                button.textContent = this.showEdgeLabels ? '🔗 Edge Labels ON' : '🔗 Edge Labels OFF';
+            }
+            
+            reRender() {
+                console.log('Re-rendering graph...');
+                
+                if (this.nodes && this.edges) {
+                    this.render();
+                }
+                
+                console.log('Graph re-rendered successfully');
+                
+                // Show user feedback
+                const button = event.target;
+                const originalText = button.textContent;
+                button.textContent = '✅ Re-Rendered!';
+                button.style.backgroundColor = 'rgba(46, 204, 113, 0.8)';
+                
+                setTimeout(() => {
+                    button.textContent = originalText;
+                    button.style.backgroundColor = 'rgba(231, 76, 60, 0.8)';
+                }, 2000);
+            }
+        }
+
+        // Initialize visualization
+        let graphViz;
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                console.log('DOM loaded, checking for vis library...');
+                
+                // Check if vis library is loaded
+                if (typeof vis === 'undefined') {
+                    console.error('Vis.js library not loaded!');
+                    document.getElementById('fallback-message').style.display = 'block';
+                    document.getElementById('loading-message').style.display = 'none';
+                    return;
+                }
+                
+                console.log('Vis.js library loaded successfully');
+                document.getElementById('loading-message').style.display = 'none';
+                document.getElementById('ready-message').style.display = 'inline';
+                
+                graphViz = new GraphVisualization();
+                
+                // Load the embedded graph data
+                const graphData = {{GRAPH_DATA}};
+                console.log('Loading graph data:', graphData);
+                
+                if (graphData && (graphData.nodes || graphData.vertices)) {
+                    console.log('Found nodes:', graphData.nodes ? graphData.nodes.length : 'none');
+                    console.log('Found edges:', graphData.edges ? graphData.edges.length : 'none');
+                    graphViz.updateGraph(graphData);
+                } else {
+                    console.error('No valid graph data found');
+                    document.getElementById('status').innerHTML = '<span style="color: #e74c3c;">Error: No graph data found</span>';
+                }
+            } catch (error) {
+                console.error('Failed to initialize graph:', error);
+                document.getElementById('fallback-message').style.display = 'block';
+                document.getElementById('loading-message').style.display = 'none';
+            }
+        });
+        
+        // Fallback timeout - if vis.js doesn't load within 5 seconds, show fallback
+        setTimeout(() => {
+            if (typeof vis === 'undefined') {
+                console.warn('Vis.js library timeout - showing fallback message');
+                document.getElementById('fallback-message').style.display = 'block';
+                document.getElementById('loading-message').style.display = 'none';
+            }
+        }, 5000);
+    </script>
+</body>
+</html>

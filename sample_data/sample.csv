@@ -1,0 +1,11 @@
+id,name,department,location,role
+1,Alice,Engineering,New York,Developer
+2,Bob,Engineering,New York,Manager
+3,Charlie,Marketing,Los Angeles,Analyst
+4,Dave,Marketing,Los Angeles,Manager
+5,Eve,Engineering,San Francisco,Developer
+6,Frank,Sales,Chicago,Representative
+7,Grace,Sales,Chicago,Manager
+8,Henry,HR,New York,Specialist
+9,Ivy,Engineering,San Francisco,Senior Developer
+10,Jack,Marketing,Los Angeles,Director
